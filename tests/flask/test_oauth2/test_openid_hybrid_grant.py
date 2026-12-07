@@ -139,6 +139,53 @@ HYBRID_PARAMS = [
 ]
 
 
+@pytest.mark.parametrize(
+    "response_type", ["code id_token", "code token", "code id_token token"]
+)
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_missing_redirect_uri(test_client, response_type, method):
+    """Per OpenID Connect Core §3.3.2.1, redirect_uri is REQUIRED. The server
+    does not use the default redirect URI of the client, and does not
+    redirect the error."""
+    params = {
+        key: value
+        for key, value in HYBRID_PARAMS
+        if key != "redirect_uri" and key != "response_type"
+    }
+    params["response_type"] = response_type
+    rv = getattr(test_client, method)(
+        "/oauth/authorize",
+        **{"query_string" if method == "get" else "data": params},
+    )
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+    assert rv.json["error_description"] == "Missing 'redirect_uri' in request."
+    assert rv.json["state"] == "bar"
+
+
+def test_empty_redirect_uri(test_client):
+    params = dict(HYBRID_PARAMS)
+    params["redirect_uri"] = ""
+    rv = test_client.post("/oauth/authorize", data=params)
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+
+
+def test_missing_redirect_uri_without_openid_scope(test_client):
+    """Without the openid scope, the grant rejects the request, and the error
+    goes to the default redirect URI of the client."""
+    params = {
+        key: value
+        for key, value in HYBRID_PARAMS
+        if key not in ("redirect_uri", "scope")
+    }
+    rv = test_client.post("/oauth/authorize", data={**params, "scope": "profile"})
+    fragment = dict(url_decode(urlparse.urlparse(rv.location).fragment))
+    assert fragment["error"] == "invalid_scope"
+
+
 def test_max_age(test_client):
     """An authentication older than max_age asks for a login, and errors go
     in the fragment."""

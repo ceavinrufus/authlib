@@ -95,6 +95,15 @@ def test_invalid_authorize(test_client, server):
     assert "#error=invalid_scope" in rv.location
 
 
+def test_missing_redirect_uri_uses_default(test_client):
+    """Per RFC 6749 §3.1.2.3, a request without redirect_uri goes to the
+    default redirect URI of the client, also with the openid scope when the
+    server has no OpenID Connect grant."""
+    rv = test_client.post(authorize_url + "&scope=openid", data={"user_id": "1"})
+    assert rv.location.startswith("https://client.test/authorized#")
+    assert "access_token=" in rv.location
+
+
 def test_authorize_token(test_client):
     rv = test_client.post(authorize_url, data={"user_id": "1"})
     assert "access_token=" in rv.location

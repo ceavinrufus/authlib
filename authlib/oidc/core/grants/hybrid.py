@@ -11,6 +11,7 @@ from .implicit import OpenIDImplicitGrant
 from .util import is_openid_scope
 from .util import set_id_token_hint_sub
 from .util import validate_nonce
+from .util import validate_openid_redirect_uri
 from .util import validate_request_object_support
 from .util import validate_response_mode
 
@@ -55,6 +56,7 @@ class OpenIDHybridGrant(OpenIDImplicitGrant):
         raise NotImplementedError()
 
     def validate_authorization_request(self):
+        validate_openid_redirect_uri(self)
         redirect_uri = validate_code_authorization_request(self)
         validate_response_mode(self, redirect_uri)
         if not is_openid_scope(self.request.scope):

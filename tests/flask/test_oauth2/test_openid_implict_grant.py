@@ -162,6 +162,66 @@ def test_request_object_not_supported(test_client, parameter, error):
     assert params["state"] == "bar"
 
 
+@pytest.mark.parametrize("response_type", ["id_token", "id_token token"])
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_missing_redirect_uri(test_client, response_type, method):
+    """Per OpenID Connect Core §3.2.2.1, redirect_uri is REQUIRED. The server
+    does not use the default redirect URI of the client, and does not
+    redirect the error."""
+    rv = getattr(test_client, method)(
+        "/oauth/authorize",
+        **{
+            "query_string" if method == "get" else "data": {
+                "response_type": response_type,
+                "client_id": "client-id",
+                "scope": "openid profile",
+                "state": "bar",
+                "nonce": "abc",
+                "user_id": "1",
+            }
+        },
+    )
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+    assert rv.json["error_description"] == "Missing 'redirect_uri' in request."
+    assert rv.json["state"] == "bar"
+
+
+def test_empty_redirect_uri(test_client):
+    rv = test_client.post(
+        "/oauth/authorize",
+        data={
+            "response_type": "id_token",
+            "client_id": "client-id",
+            "scope": "openid profile",
+            "nonce": "abc",
+            "redirect_uri": "",
+            "user_id": "1",
+        },
+    )
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+
+
+def test_missing_redirect_uri_without_openid_scope(test_client):
+    """Without the openid scope, the grant rejects the request, and the error
+    goes to the default redirect URI of the client."""
+    rv = test_client.post(
+        "/oauth/authorize",
+        data={
+            "response_type": "id_token",
+            "client_id": "client-id",
+            "scope": "profile",
+            "nonce": "abc",
+            "user_id": "1",
+        },
+    )
+    params = dict(url_decode(urlparse.urlparse(rv.location).fragment))
+    assert params["error"] == "invalid_scope"
+
+
 def test_multiple_nonce(test_client):
     """A repeated nonce gives an invalid_request error."""
     rv = test_client.get(

@@ -30,6 +30,7 @@ from .util import resolve_authentication
 from .util import set_id_token_hint_sub
 from .util import set_silent
 from .util import validate_nonce
+from .util import validate_openid_redirect_uri
 from .util import validate_prompt_none
 from .util import validate_request_object_support
 from .util import validate_request_prompt
@@ -289,6 +290,9 @@ class OpenIDCode(OpenIDToken):
             return
 
         grant.register_authorization_parameters(OPENID_AUTHORIZATION_PARAMETERS)
+        grant.register_hook(
+            validate_openid_redirect_uri, before=grant.validate_authorization_request
+        )
         grant.register_hook(
             self.validate_openid_authorization_request,
             after=grant.validate_authorization_request_payload,

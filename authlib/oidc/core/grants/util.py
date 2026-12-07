@@ -264,6 +264,22 @@ def validate_request_object_support(request):
         raise RequestURINotSupportedError()
 
 
+def validate_openid_redirect_uri(grant):
+    """Reject an OpenID Connect request without ``redirect_uri``. The OAuth 2.0
+    default redirect URI of the client does not apply to it. A request without
+    the ``openid`` scope is not an OpenID Connect request."""
+    payload = grant.request.payload
+    if not is_openid_scope(payload.scope):
+        return
+
+    # Per OpenID Connect Core §3.1.2.1, §3.2.2.1 and §3.3.2.1, redirect_uri
+    # is REQUIRED. The error has no redirect URI, so the server renders it.
+    if not payload.redirect_uri:
+        raise InvalidRequestError(
+            "Missing 'redirect_uri' in request.", state=payload.state
+        )
+
+
 def validate_nonce(request, exists_nonce, required=False):
     nonce = request.payload.data.get("nonce")
     if not nonce:

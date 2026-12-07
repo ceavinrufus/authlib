@@ -282,6 +282,117 @@ def test_pure_code_flow(test_client, server):
     assert "id_token" not in resp
 
 
+@pytest.mark.parametrize("scope", ["openid", "openid profile", "profile openid"])
+def test_missing_redirect_uri(test_client, server, scope):
+    """Per OpenID Connect Core §3.1.2.1, redirect_uri is REQUIRED. The server
+    does not use the default redirect URI of the client, and does not
+    redirect the error."""
+    register_oidc_code_grant(server)
+    rv = test_client.post(
+        "/oauth/authorize",
+        data={
+            "response_type": "code",
+            "client_id": "client-id",
+            "state": "bar",
+            "scope": scope,
+            "user_id": "1",
+        },
+    )
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+    assert rv.json["error_description"] == "Missing 'redirect_uri' in request."
+    assert rv.json["state"] == "bar"
+
+
+def test_missing_redirect_uri_with_several_redirect_uris(test_client, server, client):
+    """A client with several redirect URIs gets an error, not a redirection to
+    the first one."""
+    client.set_client_metadata(
+        {
+            **client.client_metadata,
+            "redirect_uris": ["https://client.test", "https://client.test/other"],
+        }
+    )
+    register_oidc_code_grant(server)
+    rv = test_client.get(
+        "/oauth/authorize?response_type=code&client_id=client-id&scope=openid"
+    )
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+
+
+def test_empty_redirect_uri(test_client, server):
+    register_oidc_code_grant(server)
+    rv = test_client.post(
+        "/oauth/authorize",
+        data={
+            "response_type": "code",
+            "client_id": "client-id",
+            "scope": "openid",
+            "redirect_uri": "",
+            "user_id": "1",
+        },
+    )
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+
+
+def test_missing_redirect_uri_without_openid_scope(test_client, server):
+    """Without the openid scope, the request is an OAuth 2.0 request. The
+    server uses the default redirect URI of the client, per RFC 6749
+    §3.1.2.3."""
+    register_oidc_code_grant(server)
+    rv = test_client.post(
+        "/oauth/authorize",
+        data={
+            "response_type": "code",
+            "client_id": "client-id",
+            "state": "bar",
+            "scope": "profile",
+            "user_id": "1",
+        },
+    )
+    assert rv.location.startswith("https://client.test?")
+    params = dict(url_decode(urlparse.urlparse(rv.location).query))
+    assert "code" in params
+    assert params["state"] == "bar"
+
+
+def test_missing_redirect_uri_without_extension(test_client, server):
+    """The OpenID extension is not registered, so the server handles an
+    OAuth 2.0 request."""
+    server.register_grant(AuthorizationCodeGrant)
+    rv = test_client.post(
+        "/oauth/authorize",
+        data={
+            "response_type": "code",
+            "client_id": "client-id",
+            "scope": "openid",
+            "user_id": "1",
+        },
+    )
+    assert rv.location.startswith("https://client.test?")
+
+
+def test_redirect_uri_with_openid_scope(test_client, server):
+    register_oidc_code_grant(server)
+    rv = test_client.post(
+        "/oauth/authorize",
+        data={
+            "response_type": "code",
+            "client_id": "client-id",
+            "scope": "openid",
+            "redirect_uri": "https://client.test",
+            "user_id": "1",
+        },
+    )
+    assert rv.location.startswith("https://client.test?")
+    assert "code=" in rv.location
+
+
 @pytest.mark.parametrize(
     ("scope", "allowed_scope"),
     [

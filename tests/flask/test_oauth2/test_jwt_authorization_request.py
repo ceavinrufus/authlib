@@ -923,11 +923,46 @@ def test_request_object_unsupported_prompt(test_client, server):
     server.register_extension(LimitedPromptValues())
     register_request_object_extension(server)
     rv = authorize_with_request_object(
-        test_client, {"scope": "openid", "prompt": "consent"}
+        test_client,
+        {
+            "scope": "openid",
+            "prompt": "consent",
+            "redirect_uri": "https://client.test",
+        },
     )
     assert rv.status_code == 400
     assert rv.json["error"] == "invalid_request"
     assert "prompt" in rv.json["error_description"]
+
+
+def test_request_object_redirect_uri_with_openid_scope(test_client, server):
+    """The redirect_uri of the request object satisfies an OpenID Connect
+    request."""
+    register_request_object_extension(server)
+    rv = authorize_with_request_object(
+        test_client, {"scope": "openid", "redirect_uri": "https://client.test"}
+    )
+    assert rv.data == b"login"
+
+
+def test_request_object_missing_redirect_uri_with_openid_scope(test_client, server):
+    """An OpenID Connect request object without redirect_uri is rejected, and the
+    error is not redirected."""
+    register_request_object_extension(server)
+    rv = authorize_with_request_object(test_client, {"scope": "openid", "state": "a"})
+    assert rv.status_code == 400
+    assert rv.headers.get("Location") is None
+    assert rv.json["error"] == "invalid_request"
+    assert rv.json["error_description"] == "Missing 'redirect_uri' in request."
+    assert rv.json["state"] == "a"
+
+
+def test_request_object_missing_redirect_uri_without_openid_scope(test_client, server):
+    """An OAuth 2.0 request object without redirect_uri keeps the default
+    redirect URI of the client."""
+    register_request_object_extension(server)
+    rv = authorize_with_request_object(test_client, {"scope": "profile"})
+    assert rv.data == b"login"
 
 
 def test_request_object_openid_parameters_without_openid_scope(test_client, server):

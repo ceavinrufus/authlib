@@ -188,6 +188,14 @@ A request without the ``scope`` parameter is not an OpenID Connect request,
 even when ``client.get_allowed_scope()`` gives a default scope with ``openid``.
 The client gets no ID token for it.
 
+Per OpenID Connect Core 1.0 §3.1.2.1, §3.2.2.1 and §3.3.2.1, an OpenID Connect
+request must contain ``redirect_uri``. When a request with the ``openid`` scope
+has none, the server returns an ``invalid_request`` error and does not redirect
+it. It does not use the default redirect URI of the client. This applies to
+``OpenIDCode``, ``OpenIDImplicitGrant`` and ``OpenIDHybridGrant``. A request
+without the ``openid`` scope keeps using the default redirect URI, per
+:rfc:`6749#section-3.1.2.3`.
+
 .. _flask_odic_implicit:
 
 Implicit Flow
